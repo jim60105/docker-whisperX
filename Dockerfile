@@ -100,15 +100,18 @@ RUN case "${TARGETARCH}" in \
     -o /usr/local/bin/dumb-init
 
 # Install whisperX dependencies
+# The align-torch extra provides torchaudio on arm64, where whisperX no longer pulls it in via pyannote-audio.
+# It is required by load_align_model.py and the default en/fr/de/es/it align models.
+# https://github.com/m-bain/whisperX/pull/1544
 RUN --mount=type=cache,id=uv-$TARGETARCH$TARGETVARIANT,sharing=locked,target=/root/.cache/uv \
     --mount=type=bind,source=whisperX/pyproject.toml,target=pyproject.toml \
     --mount=type=bind,source=whisperX/uv.lock,target=uv.lock \
-    uv sync --frozen --no-dev --no-install-project --no-editable
+    uv sync --frozen --no-dev --no-install-project --no-editable --extra align-torch
 
 # Install whisperX project
 RUN --mount=type=cache,id=uv-$TARGETARCH$TARGETVARIANT,sharing=locked,target=/root/.cache/uv \
     --mount=source=whisperX,target=.,rw \
-    uv sync --frozen --no-dev --no-editable
+    uv sync --frozen --no-dev --no-editable --extra align-torch
 
 ########################################
 # Final stage for no_model
@@ -165,7 +168,8 @@ ENV PYTHONPATH="/venv/lib/python3.13/site-packages"
 ENV LD_LIBRARY_PATH="/lib/x86_64-linux-gnu:/lib/aarch64-linux-gnu:/venv/lib/python3.13/site-packages/nvidia/cudnn/lib:/venv/lib/python3.13/site-packages/torch/lib"
 
 # Test whisperX
-RUN python3 -c 'import whisperx;' && \
+# Import torchaudio explicitly because whisperX silently ignores a missing or broken installation
+RUN python3 -c 'import torchaudio; import whisperx;' && \
     whisperx -h
 
 WORKDIR /app
